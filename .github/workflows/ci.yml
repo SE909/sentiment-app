@@ -29,6 +29,7 @@ jobs:
           python -m pytest -q --cov=api --cov-fail-under=95 -k 'not test_each_member_has_committed'
           python -m ruff check .
           python -m mypy api
+          pre-commit run --all-files
       - name: Roue installée hors du dépôt
         run: |
           .venv/bin/python -m build --wheel

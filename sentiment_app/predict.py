@@ -1,9 +1,14 @@
-"""Charger le pipeline entraîné et prédire le sentiment d'un avis."""
-import argparse
+#!/usr/bin/env python
+"""Prédiction unitaire : la fonction que l'API de la semaine 3 appellera.
+
+Usage :
+  python src/predict.py "Livraison rapide, très satisfait"
+  >>> from predict import predict ; predict("texte")
+"""
 import os
+import sys
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal, TypedDict
 
 import joblib
 
@@ -11,45 +16,39 @@ RACINE = Path(__file__).resolve().parents[1]
 
 
 def chemin_modele() -> Path:
-    return Path(os.environ.get("SENTIMENT_MODELE") or RACINE / "models" / "sentiment.joblib")
+    """Utilise SENTIMENT_MODELE lorsque le paquet est installé hors du dépôt."""
+    return Path(os.getenv("SENTIMENT_MODELE") or RACINE / "models" / "sentiment.joblib")
 
 
 MODELE = chemin_modele()
-Etiquette = Literal["positive", "negative"]
-
-
-class Prediction(TypedDict):
-    label: Etiquette
-    score: float
 
 
 @lru_cache(maxsize=1)
-def charger_modele() -> Any:
+def charger_modele():
+    """Chargé une seule fois par processus, pas à chaque appel."""
     if not MODELE.is_file():
         raise FileNotFoundError(
             f"Modèle introuvable : {MODELE}. Lancez python src/train.py "
-            "ou indiquez son chemin dans la variable SENTIMENT_MODELE."
+            "ou indiquez son chemin dans SENTIMENT_MODELE."
         )
     return joblib.load(MODELE)
 
 
-def predict(texte: str) -> Prediction:
-    texte = texte.strip()
-    if not texte:
+def predict(texte: str) -> dict:
+    """Renvoie {'label': 'positive'|'negative', 'score': float}."""
+    if not isinstance(texte, str) or not texte.strip():
         raise ValueError("texte vide")
-    model = charger_modele()
-    scores = model.predict_proba([texte])[0]
-    index = int(scores.argmax())
-    return {"label": model.classes_[index], "score": float(scores[index])}
+    pipeline = charger_modele()
+    etiquette = pipeline.predict([texte])[0]
+    score = float(pipeline.predict_proba([texte]).max())
+    return {"label": etiquette, "score": round(score, 4)}
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("texte")
-    try:
-        resultat = predict(parser.parse_args().texte)
-    except (FileNotFoundError, ValueError) as erreur:
-        parser.exit(1, f"{erreur}\n")
+    if len(sys.argv) < 2:
+        print(__doc__)
+        return 2
+    resultat = predict(" ".join(sys.argv[1:]))
     print(f"{resultat['label']} (confiance {resultat['score']:.0%})")
     return 0
 

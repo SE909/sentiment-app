@@ -1,16 +1,36 @@
-# TP4 — Tests et seuil d’abstention
+# TP4 — Tests, seuil et qualité
 
-Le validateur Pydantic rejette les textes composés uniquement d'espaces, y compris
-les espaces Unicode, avec un 422 structuré. Les exceptions internes du modèle, y
-compris ValueError, reçoivent un 500 sans exposer le message technique. Les tests
-d'intégration contrôlent aussi le refus de démarrer sans le modèle et le cas 503.
+## 1. Couverture
 
-Sur les 58 exemples synthétiques de test, les 58 sont classés correctement à 0,50
-et à 0,60. À 0,65, le modèle classe 53 avis et s'abstient sur 5. À 0,75, il
-classe 30 avis. Le seuil de 0,60 conserve la couverture sur cette partition et
-renvoie les termes inventés à une vérification humaine. Aucune erreur synthétique
-n'a permis de comparer les seuils entre eux sur l'exactitude.
+La suite couvre le démarrage, la validation, les verdicts, les réponses 503
+et les pannes du classifieur. La mesure locale donne 100 % sur les modules API.
 
-Le jeu d'or fait apparaître 6 verdicts justes, 12 abstentions et 2 erreurs.
-La négation de « regrette » et l'ironie de « bravo » sont déclarées dans le CSV
-et restent des échecs attendus stricts. La couverture API minimale est de 95 %.
+## 2. Défauts trouvés
+
+Un corps JSON invalide, un champ absent, un nombre et les textes trop longs ou
+blancs reçoivent un 422 structuré. Les tests de propriété contrôlent des textes
+Unicode valides et exclusivement blancs. Les pannes internes `RuntimeError` et
+`ValueError` reçoivent un 500 générique testé sur l'API en mémoire.
+
+## 3. Seuil d'abstention
+
+| Seuil | Avis classés | Exactitude sur les classés | Erreurs | Abstentions |
+| ---: | ---: | ---: | ---: | ---: |
+| 0,50 | 58 | 87,9 % | 7 | 0 |
+| 0,60 | 42 | 95,2 % | 2 | 16 |
+| 0,70 | 37 | 100 % | 0 | 21 |
+
+Le seuil 0,60 du TP retire cinq erreurs par rapport au verdict systématique,
+avec seize avis orientés vers une relecture. Les mots inventés obtiennent
+une confiance de 0,5162 et se classent `INDETERMINE`.
+
+## 4. Jeu d'or
+
+Les vingt avis d'évaluation donnent six verdicts justes, onze abstentions et trois
+erreurs franches. Les trois erreurs restent dans le CSV et sont documentées.
+Les échecs attendus sont stricts et signaleront le jour où le verdict s'améliore.
+
+## 5. Outils statiques
+
+Ruff et mypy passent sur le code livré. Le crochet local du kit appelle Ruff
+et mypy depuis l'environnement virtuel. GitHub Actions vérifie ces commandes.

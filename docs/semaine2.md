@@ -1,14 +1,20 @@
 # TP2 — Entraînement et évaluation
 
-Le générateur produit 290 avis équilibrés, dont 100 mitigés. Le découpage stratifié
-réserve 58 avis au test, avant l'entraînement du TF-IDF et de la régression logistique.
-Le jeu a été reconstruit à partir du sujet, car le kit TP2 n'était pas disponible.
+## Mesures
 
-Sur le jeu de démonstration reconstruit, le F1 macro vaut 1,000 et la matrice est
-`[[29, 0], [0, 29]]` dans l'ordre négatif, positif. Les patrons se ressemblent entre
-apprentissage et test, ce qui rend cette mesure optimiste. Le jeu d'or indépendant
-montre notamment des erreurs sur la négation et l'ironie.
+| Jeu | Total | Test | F1 macro | Matrice, ordre négatif puis positif |
+| --- | ---: | ---: | ---: | --- |
+| Démonstration officielle | 290 | 58 | 0,879 | `[[27, 2], [5, 24]]` |
+| Allociné | 20 000 | 4 000 | 0,920 | `[[1860, 181], [137, 1822]]` |
 
-Sur les 20 000 avis Allociné, le F1 macro vaut 0,920 et la matrice sur les 4 000
-avis de test est `[[1860, 181], [137, 1822]]`. Les deux fichiers de mesures
-sont versionnés. L'entraînement Allociné écrit un modèle séparé.
+Le découpage stratifié avec graine 42 intervient avant la vectorisation.
+Le vocabulaire compte 316 termes pour la démonstration et 149 529 pour Allociné.
+Les mesures sont dans `models/metrics.json` et `models/metrics_allocine.json`.
+
+## Analyse des erreurs
+
+Les sept erreurs du jeu de démonstration portent sur des avis mitigés.
+Dans l'avis qui commence par « Taille trop petite et retour payant », le modèle
+retient ces expressions négatives malgré l'appréciation favorable qui suit.
+Les n-grammes courts captent les expressions locales et perdent une partie
+du retournement exprimé à l'échelle de la phrase.

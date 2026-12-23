@@ -1,1 +1,1 @@
-"""Interface Streamlit et client HTTP."""
+"""Interface Streamlit du projet sentiment-app (TP5)."""

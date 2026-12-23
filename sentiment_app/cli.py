@@ -1,44 +1,67 @@
-"""Commande sentiment."""
+"""La commande « sentiment » (TP6) : le paquet s'utilise sans connaître ses fichiers.
+
+  sentiment --version
+  sentiment predict "Livraison rapide, très satisfait"
+  sentiment serve [--host 127.0.0.1] [--port 8000]
+  sentiment ui
+"""
 import argparse
-import importlib.util
+import json
+import subprocess
 import sys
 from pathlib import Path
-from subprocess import call
 
-import uvicorn
-
-from api.model import predire
 from sentiment_app import __version__
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(prog="sentiment")
-    parser.add_argument("--version", action="version", version=f"sentiment-app {__version__}")
-    commandes = parser.add_subparsers(dest="commande", required=True)
-    prediction = commandes.add_parser("predict", help="Analyser un avis")
-    prediction.add_argument("text")
-    serve = commandes.add_parser("serve", help="Démarrer l’API")
-    serve.add_argument("--host", default="127.0.0.1")
-    serve.add_argument("--port", type=int, default=8000)
-    ui = commandes.add_parser("ui", help="Démarrer Streamlit")
-    ui.add_argument("--port", type=int, default=8501)
-    args = parser.parse_args()
+def _predire(args: argparse.Namespace) -> int:
+    """Même raccord que l'API (api/model.py) : le seuil d'abstention s'applique aussi ici."""
+    from api.model import load_model
 
-    if args.commande == "predict":
-        try:
-            print(predire(args.text).model_dump_json())
-        except (FileNotFoundError, ValueError) as erreur:
-            print(erreur, file=sys.stderr)
-            return 1
-    elif args.commande == "serve":
-        uvicorn.run("api.main:app", host=args.host, port=args.port)
-    else:
-        if importlib.util.find_spec("streamlit") is None:
-            parser.exit(1, "Installez l’interface avec pip install sentiment-app[ui].\n")
-        app = Path(__file__).resolve().parents[1] / "ui" / "app.py"
-        return call([sys.executable, "-m", "streamlit", "run", str(app), "--server.port", str(args.port)])
+    try:
+        classifieur = load_model()
+        resultat = classifieur.predict(" ".join(args.texte))
+    except (FileNotFoundError, ValueError) as erreur:
+        print(erreur, file=sys.stderr)
+        return 1
+    print(json.dumps(resultat.model_dump(), ensure_ascii=False, separators=(",", ":")))
     return 0
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
+def _servir(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    uvicorn.run("api.main:app", host=args.host, port=args.port)
+    return 0
+
+
+def _interface(args: argparse.Namespace) -> int:
+    try:
+        import streamlit  # noqa: F401
+    except ImportError:
+        print('Streamlit absent : pip install "sentiment-app[ui]"', file=sys.stderr)
+        return 1
+    page = Path(__file__).resolve().parents[1] / "ui" / "app.py"
+    return subprocess.call([sys.executable, "-m", "streamlit", "run", str(page), "--server.port", str(args.port)])
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="sentiment", description="Analyse de sentiment d'avis clients.")
+    parser.add_argument("--version", action="version", version=f"sentiment-app {__version__}")
+    commandes = parser.add_subparsers(dest="commande", required=True)
+
+    predire = commandes.add_parser("predict", help="classe un avis, sans serveur")
+    predire.add_argument("texte", nargs="+", help="l'avis à analyser")
+    predire.set_defaults(fonction=_predire)
+
+    servir = commandes.add_parser("serve", help="lance l'API")
+    servir.add_argument("--host", default="127.0.0.1")
+    servir.add_argument("--port", type=int, default=8000)
+    servir.set_defaults(fonction=_servir)
+
+    interface = commandes.add_parser("ui", help="lance la page Streamlit (l'API doit tourner)")
+    interface.add_argument("--port", type=int, default=8501)
+    interface.set_defaults(fonction=_interface)
+
+    args = parser.parse_args(argv)
+    return int(args.fonction(args))

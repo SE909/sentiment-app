@@ -1,70 +1,98 @@
-"""Entraîner et mesurer le pipeline TF-IDF et régression logistique."""
+#!/usr/bin/env python
+"""Entraîne et sauvegarde le modèle de sentiment.
+
+Usage :
+  python src/train.py              # jeu de démonstration (data/demo_reviews.csv)
+  python src/train.py --allocine   # vrai jeu public : 20 000 avis Allociné
+
+Produit : models/sentiment.joblib et models/metrics.json
+"""
 import argparse
 import json
+from datetime import date
 from pathlib import Path
 
 import joblib
 import pandas as pd
-import sklearn
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import classification_report, confusion_matrix
+from sklearn.metrics import classification_report
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 
-ROOT = Path(__file__).resolve().parents[1]
-ALLO = "https://huggingface.co/datasets/tblard/allocine/resolve/main/allocine/validation-00000-of-00001.parquet"
-LABELS = ["negative", "positive"]
+RACINE = Path(__file__).resolve().parents[1]
+DEMO = RACINE / "data" / "demo_reviews.csv"
+URL_ALLOCINE = (
+    "https://huggingface.co/datasets/tblard/allocine/resolve/main/"
+    "allocine/validation-00000-of-00001.parquet"
+)
+MODELE = RACINE / "models" / "sentiment.joblib"
+METRIQUES = RACINE / "models" / "metrics.json"
+SEUIL_F1 = 0.85
+GRAINE = 42
 
 
-def partition_demo():
-    data = pd.read_csv(ROOT / "data" / "demo_reviews.csv")
-    return partition(data)
-
-
-def partition(data):
-    return train_test_split(data, test_size=0.2, random_state=42, stratify=data["label"])
-
-
-def train(allocine: bool = False) -> dict:
+def charger(allocine: bool) -> tuple[pd.DataFrame, str]:
     if allocine:
-        local = ROOT / "data" / "allocine.parquet"
-        data = pd.read_parquet(local if local.is_file() else ALLO)
-        data["label"] = data["label"].map({0: "negative", 1: "positive"})
-        training, test = partition(data[["review", "label"]].dropna())
-    else:
-        training, test = partition_demo()
-    model = Pipeline([
+        local = RACINE / 'data' / 'allocine.parquet'
+        df = pd.read_parquet(local if local.is_file() else URL_ALLOCINE)
+        df["label"] = df["label"].map({0: "negative", 1: "positive"})
+        return df[["review", "label"]].dropna(), "allocine"
+    if not DEMO.exists():
+        raise SystemExit("data/demo_reviews.csv absent : lancez d'abord python src/make_demo.py")
+    return pd.read_csv(DEMO), "demo"
+
+
+def construire_pipeline() -> Pipeline:
+    """Vectoriseur et modèle dans un seul objet : la même transformation
+    s'applique forcément à l'entraînement et en production."""
+    return Pipeline([
         ("tfidf", TfidfVectorizer(ngram_range=(1, 2), min_df=2, sublinear_tf=True)),
-        ("clf", LogisticRegression(max_iter=1000, class_weight="balanced", random_state=42)),
+        ("clf", LogisticRegression(max_iter=1000, class_weight="balanced", random_state=GRAINE)),
     ])
-    model.fit(training["review"], training["label"])
-    predictions = model.predict(test["review"])
-    report = classification_report(test["label"], predictions, labels=LABELS, output_dict=True, zero_division=0)
-    matrix = confusion_matrix(test["label"], predictions, labels=LABELS)
-    metrics = {
-        "source": "allocine" if allocine else "demo",
-        "n_total": len(training) + len(test),
-        "n_train": len(training),
-        "n_test": len(test),
-        "vocabulaire": len(model.named_steps["tfidf"].vocabulary_),
-        "f1_macro": round(report["macro avg"]["f1-score"], 4),
-        "rapport": report,
-        "matrice_confusion": matrix.tolist(),
-        "scikit_learn": sklearn.__version__,
-    }
-    stem = "_allocine" if allocine else ""
-    joblib.dump(model, ROOT / "models" / f"sentiment{stem}.joblib")
-    (ROOT / "models" / f"metrics{stem}.json").write_text(
-        json.dumps(metrics, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--allocine", action="store_true", help="utiliser le jeu public Allociné")
+    args = parser.parse_args()
+
+    df, source = charger(args.allocine)
+    print(f"Source : {source}, {len(df)} avis ({(df.label == 'negative').sum()} négatifs)")
+
+    # Découper AVANT toute transformation : sinon le jeu de test fuite dans l'entraînement
+    X_train, X_test, y_train, y_test = train_test_split(
+        df["review"], df["label"], test_size=0.2, random_state=GRAINE, stratify=df["label"]
     )
-    print(f"Source : {metrics['source']}, {metrics['n_total']} avis")
-    print(f"Vocabulaire : {metrics['vocabulaire']} termes, F1 macro : {metrics['f1_macro']:.3f}")
-    print(matrix)
-    return metrics
+    print(f"{len(X_train)} avis d'entraînement, {len(X_test)} de test")
+
+    pipeline = construire_pipeline()
+    pipeline.fit(X_train, y_train)
+    print(f"Vocabulaire : {len(pipeline.named_steps['tfidf'].vocabulary_)} termes")
+
+    rapport = classification_report(y_test, pipeline.predict(X_test), output_dict=True, zero_division=0)
+    f1 = rapport["macro avg"]["f1-score"]
+    print(f"F1 macro sur le jeu de test : {f1:.3f} (seuil {SEUIL_F1})")
+
+    suffixe = "_allocine" if args.allocine else ""
+    destination_modele = MODELE.with_stem(MODELE.stem + suffixe)
+    destination_metriques = METRIQUES.with_stem(METRIQUES.stem + suffixe)
+    MODELE.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(pipeline, destination_modele)
+    destination_metriques.write_text(json.dumps({
+        "source": source,
+        "date": date.today().isoformat(),
+        "n_train": len(X_train),
+        "n_test": len(X_test),
+        "f1_macro": round(f1, 4),
+        "accuracy": round(rapport["accuracy"], 4),
+        "recall_negative": round(rapport["negative"]["recall"], 4),
+        "seuil_f1": SEUIL_F1,
+    }, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"Modèle : {destination_modele.relative_to(RACINE)}")
+    print(f"Métriques : {destination_metriques.relative_to(RACINE)} (versionné dans Git, contrairement au modèle)")
+    return 0
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--allocine", action="store_true", help="Entraîner un second modèle sur Allociné.")
-    train(parser.parse_args().allocine)
+    raise SystemExit(main())

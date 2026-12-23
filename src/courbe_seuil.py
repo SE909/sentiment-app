@@ -1,25 +1,70 @@
-"""Comparer couverture, exactitude et erreurs sur le test de démonstration."""
+#!/usr/bin/env python
+"""Courbe du seuil d'abstention, mesurée sur le jeu de test du TP2 (TP4, étape C).
+
+Le modèle ne répond que si sa confiance atteint le seuil ; sinon l'avis part vers
+un humain. Pour chaque seuil, on lit la part des avis auxquels il répond, et son
+exactitude sur ces seuls avis.
+
+Usage, depuis la racine du dépôt :
+  python src/courbe_seuil.py              # jeu de démonstration
+  python src/courbe_seuil.py --allocine   # jeu Allociné
+Le modèle doit avoir été entraîné sur les mêmes données que la courbe.
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
 import joblib
+from sklearn.model_selection import train_test_split
 
-from train import ROOT, partition_demo
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from train import (  # noqa: E402  (même découpage que train.py)
+    GRAINE,
+    METRIQUES,
+    MODELE,
+    charger,
+)
+
+SEUILS = [round(0.50 + 0.05 * i, 2) for i in range(10)]  # de 0,50 à 0,95
 
 
-def main() -> None:
-    _, test = partition_demo()
-    model = joblib.load(ROOT / "models" / "sentiment.joblib")
-    scores = model.predict_proba(test["review"])
-    print("seuil  réponses  couverture  exactitude  erreurs  abstentions")
-    for seuil in (0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.90):
-        predictions = [
-            (model.classes_[int(score.argmax())], attendu)
-            for score, attendu in zip(scores, test["label"], strict=True)
-            if score.max() >= seuil
-        ]
-        erreurs = sum(predit != attendu for predit, attendu in predictions)
-        n = len(predictions)
-        exactitude = f"{(n-erreurs)/n:.3f}" if n else "n/a"
-        print(f"{seuil:.2f}   {n:>8}  {n/len(test):>10.1%}  {exactitude:>10}  {erreurs:>7}  {len(test)-n:>11}")
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--allocine", action="store_true", help="courbe sur le jeu Allociné")
+    args = parser.parse_args()
+    modele = MODELE.with_stem(MODELE.stem + "_allocine") if args.allocine else MODELE
+
+    if not modele.exists():
+        raise SystemExit("Modèle absent : lancez d'abord python src/train.py")
+    df, source = charger(args.allocine)
+    metriques = METRIQUES.with_stem(METRIQUES.stem + "_allocine") if args.allocine else METRIQUES
+    if metriques.exists():
+        entraine_sur = str(json.loads(metriques.read_text(encoding="utf-8")).get("source", "?"))
+        if entraine_sur.lower()[:4] != str(source).lower()[:4]:
+            print(f"ATTENTION : modèle entraîné sur « {entraine_sur} », courbe calculée sur « {source} ».")
+            print("Réentraînez sur les mêmes données : sinon la courbe ne mesure pas votre modèle.\n")
+
+    # Même découpage que l'entraînement : seul le jeu de test, jamais vu par le modèle, est mesuré
+    _, X_test, _, y_test = train_test_split(
+        df["review"], df["label"], test_size=0.2, random_state=GRAINE, stratify=df["label"]
+    )
+    pipeline = joblib.load(modele)
+    probas = pipeline.predict_proba(X_test)
+    confiance = probas.max(axis=1)
+    justes = pipeline.classes_[probas.argmax(axis=1)] == y_test.to_numpy()
+    n = len(y_test)
+
+    print(f"Jeu de test : {n} avis ({source})\n")
+    print(f"{'seuil':>6} {'répond à':>9} {'part':>6} {'exactitude':>11} {'erreurs':>8} {'vers un humain':>15}")
+    for seuil in SEUILS:
+        repond = confiance >= seuil
+        k = int(repond.sum())
+        exactitude = f"{justes[repond].mean():.3f}" if k else "-"
+        erreurs = int((~justes[repond]).sum())
+        print(f"{seuil:>6.2f} {k:>9d} {k / n:>6.0%} {exactitude:>11} {erreurs:>8d} {n - k:>15d}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

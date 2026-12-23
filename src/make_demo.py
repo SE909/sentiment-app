@@ -1,60 +1,101 @@
-"""Écrire 290 avis synthétiques équilibrés, dont 100 mitigés."""
+#!/usr/bin/env python
+"""Génère un jeu de démonstration d'avis en français, déterministe.
+
+290 avis : 80 nettement positifs, 80 nettement négatifs, 100 mitigés
+(le sentiment qui compte est celui qui conclut la phrase) et 30 neutres
+rattachés à la classe la plus proche. Les avis mitigés sont volontaires :
+ils font commettre au modèle quelques erreurs instructives.
+
+Usage : python src/make_demo.py
+Produit : data/demo_reviews.csv
+"""
 import csv
+import random
 from pathlib import Path
 
-DATA = Path(__file__).resolve().parents[1] / "data" / "demo_reviews.csv"
-THEMES = (
-    ("la livraison", "le produit", "Livraison rapide et soignée", "Livraison tardive et colis cassé"),
-    ("le remboursement", "la commande", "Remboursement obtenu sans attendre", "Remboursement refusé après plusieurs relances"),
-    ("l'installation", "la notice", "Installation facile et notice claire", "Installation impossible et notice confuse"),
-    ("le service", "le vendeur", "Service disponible et réponse utile", "Service injoignable et réponses incompréhensibles"),
-    ("le matériel", "la garantie", "Matériel solide et finitions propres", "Matériel fragile et défaut dès le premier jour"),
-)
-POS = (
-    "produit conforme, très satisfait", "je recommande sans hésiter", "excellente qualité",
-    "c'est un achat réussi", "je rachèterai volontiers", "tout fonctionne parfaitement",
-    "très bonne surprise", "rien à redire", "bonne expérience dans l'ensemble",
-    "résultat impeccable", "réponse claire et rapide", "très bon rapport qualité prix",
-    "je suis ravi", "mes attentes sont dépassées", "livraison rapide, produit conforme",
-    "emballage soigné", "super suivi", "vraiment pratique", "le résultat me plaît",
-)
-NEG = (
-    "produit cassé, à fuir", "je déconseille cet achat", "qualité médiocre",
-    "c'est un achat raté", "je regrette la commande", "rien ne fonctionne",
-    "très mauvaise surprise", "un vrai désastre", "expérience décevante",
-    "produit inutilisable", "service injoignable", "prix trop élevé pour cette qualité",
-    "je suis très déçu", "mes attentes sont loin d'être satisfaites", "produit cassé et service injoignable",
-    "emballage abîmé", "aucun suivi", "vraiment compliqué", "le résultat est catastrophique",
-)
-CONTEXTES = (
-    "Au départ", "Pour cet achat", "À la réception", "Dans mon cas", "Après une semaine",
-    "La première fois", "Pendant les vacances", "D'après mon essai", "Pour un cadeau", "Ce mois-ci",
-)
+RACINE = Path(__file__).resolve().parents[1]
+SORTIE = RACINE / "data" / "demo_reviews.csv"
+GRAINE = 42
+
+POSITIFS = [
+    "Service impeccable et livraison en avance",
+    "Produit conforme à la description, très satisfait",
+    "Excellent rapport qualité prix",
+    "Emballage soigné et finitions propres",
+    "Prise en main immédiate, notice claire",
+    "Le vendeur a répondu en moins d'une heure",
+    "Je recommande sans hésiter",
+    "Solide, léger, exactement ce que je cherchais",
+]
+NEGATIFS = [
+    "Produit cassé à l'arrivée",
+    "Aucune réponse du service client",
+    "Commande jamais reçue et remboursement en attente",
+    "Se casse au bout de deux utilisations",
+    "Notice incompréhensible et pièces manquantes",
+    "Taille trop petite et retour payant",
+    "Application qui plante à chaque ouverture",
+    "Facture erronée, aucun geste commercial",
+]
+ATTENUATIONS = ["au début", "les premiers jours", "sur le papier", "à la livraison", "au déballage"]
+RETOURNEMENTS = ["mais finalement", "sauf que ensuite", "puis rapidement", "avant que", "jusqu'à ce que"]
+NEUTRES = [
+    "Reçu dans les délais annoncés",
+    "Conforme à la fiche produit",
+    "Rien de particulier à signaler",
+    "Usage standard, sans surprise",
+    "Livré, monté, utilisé",
+]
 
 
-def avis_demo():
-    for sujet, objet, bien, mal in THEMES:
-        for conclusion in POS:
-            yield f"{bien} pour {objet} : {conclusion}.", "positive", "simple"
-        for conclusion in NEG:
-            yield f"{mal} pour {objet} : {conclusion}.", "negative", "simple"
-        for indice, contexte in enumerate(CONTEXTES):
-            if indice >= 6:
-                yield f"{contexte}, {bien.lower()}. Malgré cela, {mal.lower()} reste secondaire.", "positive", "mitigé"
-                yield f"{contexte}, {mal.lower()}. Malgré cela, {bien.lower()} ne compense rien.", "negative", "mitigé"
-                continue
-            yield f"{contexte}, {sujet} pose problème : {mal.lower()}, mais {bien.lower()}.", "positive", "mitigé"
-            yield f"{contexte}, {sujet} semble réussi : {bien.lower()}, mais {mal.lower()}.", "negative", "mitigé"
+def phrases_nettes(modeles, etiquette, nombre, rng):
+    suffixes = ["", ", vraiment", ", comme prévu", " pour ce prix", " cette fois"]
+    return [(f"{rng.choice(modeles)}{rng.choice(suffixes)}.", etiquette) for _ in range(nombre)]
 
 
-def main() -> None:
-    rows = list(avis_demo())
-    with DATA.open("w", encoding="utf-8", newline="") as fichier:
-        writer = csv.writer(fichier)
-        writer.writerow(("review", "label", "type"))
-        writer.writerows(rows)
-    print(f"{len(rows)} avis écrits dans {DATA.name}, dont 100 mitigés.")
+def phrases_mitigees(nombre, rng):
+    """Deux moitiés opposées : l'étiquette suit la seconde, celle qui conclut."""
+    lignes = []
+    for i in range(nombre):
+        if i % 2 == 0:
+            debut, fin, etiquette = rng.choice(POSITIFS), rng.choice(NEGATIFS), "negative"
+        else:
+            debut, fin, etiquette = rng.choice(NEGATIFS), rng.choice(POSITIFS), "positive"
+        lignes.append((f"{debut} {rng.choice(ATTENUATIONS)}, {rng.choice(RETOURNEMENTS)} {fin.lower()}.", etiquette))
+    return lignes
+
+
+def phrases_neutres(nombre, rng):
+    lignes = []
+    for i in range(nombre):
+        base = rng.choice(NEUTRES)
+        if i % 2 == 0:
+            lignes.append((f"{base}, {rng.choice(POSITIFS).lower()}.", "positive"))
+        else:
+            lignes.append((f"{base}, {rng.choice(NEGATIFS).lower()}.", "negative"))
+    return lignes
+
+
+def main() -> int:
+    rng = random.Random(GRAINE)
+    lignes = (
+        phrases_nettes(POSITIFS, "positive", 80, rng)
+        + phrases_nettes(NEGATIFS, "negative", 80, rng)
+        + phrases_mitigees(100, rng)
+        + phrases_neutres(30, rng)
+    )
+    rng.shuffle(lignes)
+    SORTIE.parent.mkdir(parents=True, exist_ok=True)
+    with SORTIE.open("w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["review", "label"])
+        w.writerows(lignes)
+    positifs = sum(1 for _, e in lignes if e == "positive")
+    print(f"{len(lignes)} avis écrits dans {SORTIE.relative_to(RACINE)}")
+    print(f"  {positifs} positifs, {len(lignes) - positifs} négatifs")
+    print("  dont 100 avis mitigés et 30 neutres, volontairement difficiles")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

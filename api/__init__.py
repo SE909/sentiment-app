@@ -1,1 +1,1 @@
-"""Service HTTP de classification des avis."""
+"""API FastAPI du projet sentiment-app (TP3)."""

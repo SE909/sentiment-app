@@ -1,45 +1,82 @@
+"""API REST du classifier de sentiment (TP3).
+
+Lancer : uvicorn api.main:app --reload
+Doc    : http://localhost:8000/docs
+"""
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 
-from api.model import charger_modele, predire
-from api.schemas import Avis, Resultat, Sante
+from api.model import SentimentClassifier, load_model
+from api.schemas import HealthResponse, PredictRequest, PredictResponse
 
-logger = logging.getLogger(__name__)
-NOM_MODELE = "tfidf-logreg"
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+logger = logging.getLogger("sentiment_api")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    app.state.modele = charger_modele()
-    logger.info("Modèle chargé : %s", NOM_MODELE)
+    """Charge le modèle une seule fois, avant la première requête."""
+    logger.info("Démarrage de l'API...")
+    app.state.classifier = load_model()
+    logger.info("Modèle chargé avec succès : %s", app.state.classifier.model_name)
     try:
         yield
     finally:
-        del app.state.modele
+        del app.state.classifier
+    logger.info("Arrêt de l'API")
 
 
-app = FastAPI(title="Sentiment App", lifespan=lifespan)
+app = FastAPI(
+    title="Sentiment Analysis API",
+    description="Classifie le sentiment d'un avis en français (modèle du TP2).",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+# CORS : indispensable pour un frontend web (TP5). En production, lister les domaines autorisés.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
-def verifier_modele(requete: Request) -> None:
-    if getattr(requete.app.state, "modele", None) is None:
-        raise HTTPException(status_code=503, detail="Modèle indisponible")
+def _classifier() -> SentimentClassifier:
+    clf = getattr(app.state, "classifier", None)
+    if clf is None:
+        raise HTTPException(status_code=503, detail="Modèle non chargé")
+    return clf
 
 
-@app.get("/health")
-def health(requete: Request) -> Sante:
-    verifier_modele(requete)
-    return Sante(status="OK", model=NOM_MODELE)
+@app.get("/", summary="Accueil")
+async def root():
+    return {"message": "Sentiment Analysis API", "docs": "/docs", "health": "/health"}
 
 
-@app.post("/predict")
-def prediction(avis: Avis, requete: Request) -> Resultat:
-    verifier_modele(requete)
+@app.get("/health", response_model=HealthResponse, summary="Santé de l'API")
+def health_check() -> HealthResponse:
+    """Répond 200 si le modèle est chargé, 503 sinon. Appelé par les outils de déploiement (TP4)."""
+    return HealthResponse(status="OK", model=_classifier().model_name)
+
+
+@app.post("/predict", response_model=PredictResponse, summary="Classifier un texte")
+def predict(request: PredictRequest) -> PredictResponse:
+    """Renvoie le sentiment (POSITIVE, NEGATIVE ou INDETERMINE) et la confiance.
+
+    - 422 : texte vide ou trop long (Pydantic)
+    - 503 : modèle non chargé
+    - 500 : erreur inattendue (journalisée côté serveur, jamais renvoyée au client)
+    """
+    clf = _classifier()
     try:
-        return predire(avis.text)
+        result = clf.predict(request.text)
     except Exception:
-        logger.exception("Erreur de prédiction")
-        raise HTTPException(status_code=500, detail="Erreur de prédiction") from None
+        logger.exception("Erreur lors de la prédiction")
+        raise HTTPException(status_code=500, detail="Erreur interne du serveur") from None
+    return result

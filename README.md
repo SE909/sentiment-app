@@ -46,6 +46,14 @@ des mesures séparés. Choisir `models/sentiment_allocine.joblib` avec
 `SENTIMENT_MODELE` pour l’utiliser. Le jeu d’or et l’exemple CSV reposent sur
 le modèle de démonstration.
 
+## Supports officiels du cours
+
+Le ZIP de départ du TP1 vient de **IA-DEV-G1**. Les scripts, tests, énoncés et
+guides des TP2 à TP6 sont issus de **IA-DEV-DEP-G1**, lot « Ressources étudiants ».
+Le [journal de bord](docs/journal-tp1-tp6.md) consigne les contrôles refaits
+avec ces supports. Les trois fiches du TP1 et le jeu d'or rédigé pour le projet
+ont été conservés. Le jeu d'or vide du kit est un canevas à remplir.
+
 ## TP et comptes rendus
 
 1. [Cadrage](docs/cadrage) et [environnement](TP1-ENONCE.md)
