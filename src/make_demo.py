@@ -38,7 +38,11 @@ def avis_demo():
             yield f"{bien} pour {objet} : {conclusion}.", "positive", "simple"
         for conclusion in NEG:
             yield f"{mal} pour {objet} : {conclusion}.", "negative", "simple"
-        for contexte in CONTEXTES:
+        for indice, contexte in enumerate(CONTEXTES):
+            if indice >= 6:
+                yield f"{contexte}, {bien.lower()}. Malgré cela, {mal.lower()} reste secondaire.", "positive", "mitigé"
+                yield f"{contexte}, {mal.lower()}. Malgré cela, {bien.lower()} ne compense rien.", "negative", "mitigé"
+                continue
             yield f"{contexte}, {sujet} pose problème : {mal.lower()}, mais {bien.lower()}.", "positive", "mitigé"
             yield f"{contexte}, {sujet} semble réussi : {bien.lower()}, mais {mal.lower()}.", "negative", "mitigé"
 

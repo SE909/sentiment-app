@@ -1,0 +1,46 @@
+{
+  "source": "allocine",
+  "n_total": 20000,
+  "n_train": 16000,
+  "n_test": 4000,
+  "vocabulaire": 149529,
+  "f1_macro": 0.9205,
+  "rapport": {
+    "negative": {
+      "precision": 0.9313970956434652,
+      "recall": 0.9113179813816756,
+      "f1-score": 0.9212481426448736,
+      "support": 2041.0
+    },
+    "positive": {
+      "precision": 0.90963554667998,
+      "recall": 0.930066360387953,
+      "f1-score": 0.9197375063099444,
+      "support": 1959.0
+    },
+    "accuracy": 0.9205,
+    "macro avg": {
+      "precision": 0.9205163211617227,
+      "recall": 0.9206921708848144,
+      "f1-score": 0.9204928244774091,
+      "support": 4000.0
+    },
+    "weighted avg": {
+      "precision": 0.9207393770385984,
+      "recall": 0.9205,
+      "f1-score": 0.9205083084998421,
+      "support": 4000.0
+    }
+  },
+  "matrice_confusion": [
+    [
+      1860,
+      181
+    ],
+    [
+      137,
+      1822
+    ]
+  ],
+  "scikit_learn": "1.5.2"
+}
