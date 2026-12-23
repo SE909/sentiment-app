@@ -1,12 +1,18 @@
-from api.schemas import Resultat
+import os
+
+from api.schemas import Resultat, Verdict
 from src.predict import charger_modele as charger_modele
 from src.predict import predict
+
+SEUIL_ABSTENTION = float(os.getenv("SEUIL_ABSTENTION", "0.60"))
 
 
 def predire(texte: str) -> Resultat:
     resultat = predict(texte)
-    return Resultat(
-        label="POSITIVE" if resultat["label"] == "positive" else "NEGATIVE",
-        score=round(resultat["score"], 4),
-        text=texte,
-    )
+    score = resultat["score"]
+    label: Verdict = "POSITIVE" if resultat["label"] == "positive" else "NEGATIVE"
+    if score < SEUIL_ABSTENTION:
+        label = "INDETERMINE"
+    return Resultat(label=label, score=round(score, 4), text=texte)
+
+

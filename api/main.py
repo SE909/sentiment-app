@@ -40,8 +40,6 @@ def prediction(avis: Avis, requete: Request) -> Resultat:
     verifier_modele(requete)
     try:
         return predire(avis.text)
-    except ValueError as erreur:
-        raise HTTPException(status_code=422, detail="texte vide") from erreur
     except Exception:
         logger.exception("Erreur de prédiction")
         raise HTTPException(status_code=500, detail="Erreur de prédiction") from None

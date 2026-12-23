@@ -33,3 +33,6 @@ htmlcov/
 
 !models/metrics.json
 !models/metrics_allocine.json
+!data/jeu_or.csv
+.hypothesis/
+!data/avis_exemple.csv

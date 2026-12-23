@@ -1,0 +1,21 @@
+text,attendu,difficulte,erreur_connue
+Livraison rapide et emballage soigné jusque dans les détails,POSITIVE,,
+Produit cassé à la première utilisation et vendeur injoignable,NEGATIVE,,
+Installation facile et interface agréable à utiliser,POSITIVE,,
+Trois relances et le remboursement reste refusé,NEGATIVE,,
+Finitions propres et matériel solide pour cet atelier,POSITIVE,,
+Un article inutilisable depuis la panne de lundi,NEGATIVE,,
+Notice claire et réponse rapide de la boutique,POSITIVE,,
+Colis cassé et aucune aide du service injoignable,NEGATIVE,,
+Je suis ravi du suivi et de la livraison en avance,POSITIVE,,
+Mauvaise expérience avec la mise en route,NEGATIVE,,
+Je ne regrette aucunement cet achat,POSITIVE,négation,Le mot regrette domine la négation
+Produit solide au début mais inutilisable après un choc minime,NEGATIVE,mitigé,
+Suivi confus au départ mais le remboursement a finalement abouti,POSITIVE,mitigé,
+Bravo pour cette livraison rapide arrivée trois semaines en retard,NEGATIVE,ironie,Le signal livraison rapide domine la critique ironique
+Un scénario attachant et un final bouleversant,POSITIVE,cinéma,
+Les dialogues interminables gâchent complètement le film,NEGATIVE,cinéma,
+Un éclair au chocolat fondant et délicieux,POSITIVE,restauration,
+Excellent emballage si le but était de casser le produit,NEGATIVE,ironie,
+Ce qui semblait compliqué a finalement fonctionné parfaitement,POSITIVE,mitigé,
+Je ne recommande cette boutique à personne,NEGATIVE,négation,
