@@ -36,3 +36,4 @@ htmlcov/
 !data/jeu_or.csv
 .hypothesis/
 !data/avis_exemple.csv
+.coverage.*

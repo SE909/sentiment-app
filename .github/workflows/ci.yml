@@ -2,7 +2,7 @@ name: CI
 on: [push, pull_request]
 
 jobs:
-  tests:
+  application:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -11,15 +11,52 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Installation
+      - name: Installation et diagnostic
         run: |
           python -m venv .venv
-          .venv/bin/python -m pip install -r requirements.txt
-      - name: Diagnostic
-        run: .venv/bin/python scripts/check_setup.py
+          . .venv/bin/activate
+          python -m pip install -r requirements-dev.txt -e .
+          python scripts/check_setup.py
       - name: Modèle de démonstration
         run: |
-          .venv/bin/python src/make_demo.py
-          .venv/bin/python src/train.py
-      - name: Tests
-        run: .venv/bin/python -m pytest -q
+          . .venv/bin/activate
+          python src/make_demo.py
+          python src/train.py
+
+      - name: Tests et qualité
+        run: |
+          . .venv/bin/activate
+          python -m pytest -q --cov=api --cov-fail-under=95 -k 'not test_each_member_has_committed'
+          python -m ruff check .
+          python -m mypy api
+      - name: Roue installée hors du dépôt
+        run: |
+          .venv/bin/python -m build --wheel
+          python -m venv "$RUNNER_TEMP/sentiment-wheel"
+          "$RUNNER_TEMP/sentiment-wheel/bin/pip" install dist/*.whl
+          cd "$RUNNER_TEMP"
+          wheel_cli="$RUNNER_TEMP/sentiment-wheel/bin/sentiment"
+          "$wheel_cli" --version | grep -Fx 'sentiment-app 0.6.0'
+          set +e
+          message=$("$wheel_cli" predict "Un avis" 2>&1)
+          code=$?
+          set -e
+          test "$code" -eq 1
+          grep -F SENTIMENT_MODELE <<< "$message"
+          SENTIMENT_MODELE="$GITHUB_WORKSPACE/models/sentiment.joblib" "$wheel_cli" predict "Livraison rapide, produit conforme, très satisfait" | grep -F '"label":"POSITIVE"'
+
+  binome:
+    name: TP1 — Deux auteurs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: |
+          python -m venv .venv
+          . .venv/bin/activate
+          python -m pip install "pytest==8.3.*"
+          python -m pytest -q tests/test_git_history.py
